@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Checker · LabelLens</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/libraries/jquery.js"></script>
+  <script defer src="/libraries/chart.js"></script>
+  <script defer src="/checker.js"></script>
+</head>
+<body>
+  <header><a class="brand" href="/">Label<i>Lens</i></a><nav><a href="/">Home</a> <a href="/about">About</a> <a href="/help">Help</a> <a class="active" aria-current="page" href="/checker">Checker</a></nav></header>
+  <main>
+<h1>Label checker</h1>
+<p id="demo" class="notice" hidden>Local demo · Search “cream” for two sample labels. Changes last until the server restarts.</p>
+<p id="status" role="status"></p>
+<fieldset id="controls" disabled>
+  <form id="search"><label for="query">Product name or barcode</label><div class="row"><input id="query" required minlength="2" maxlength="80" placeholder="e.g. cream or 8410757001090"><button>Search</button></div></form>
+  <section><h2>My watch list</h2><div id="watch" class="chips"></div></section>
+  <section id="results" hidden><h2>Search results</h2><div id="choices"></div></section>
+  <section id="label" hidden><img id="photo" class="photo" alt=""><p id="brand" class="kicker"></p><h2 id="name"></h2><ol id="ingredients"></ol><p id="missing" hidden>Ingredient text is missing. Check the packaging.</p>
+    <div id="summary"><h3>Dictionary matches by category</h3><div id="plot" style="position:relative;height:220px;width:100%;clear:both"><canvas id="chart" aria-label="Ingredient category counts" role="img"></canvas></div><div id="fallback-bars" hidden></div><p id="counts"></p></div>
+    <div class="chips"><button data-slot="Morning">Save to morning</button><button data-slot="Evening">Save to evening</button></div>
+  </section>
+  <h2>My routine</h2><div class="grid"><section><h3>Morning</h3><div id="Morning"></div></section><section><h3>Evening</h3><div id="Evening"></div></section></div>
+  <section><h2>Compare two labels</h2><p id="hint">Save two different products to compare them here.</p><div class="grid" id="comparison"><label>First product<select id="first"></select><span id="first-label"></span></label><label>Second product<select id="second"></select><span id="second-label"></span></label></div><p id="overlap"></p></section>
+</fieldset>
+  </main>
+  <footer>For ingredient information only. Check your packaging for the current formula. <a href="https://world.openbeautyfacts.org/data">Open Beauty Facts · ODbL</a></footer>
+</body>
+</html>

@@ -73,15 +73,37 @@ function renderLabel() {
   }
   const hasIngredients = product.ingredients.length > 0;
   $("#missing").prop("hidden", hasIngredients);
-  $("#summary").prop("hidden", !hasIngredients);
+  $("#summary").prop("hidden", false);
   if (chart) chart.destroy();
-  if (!hasIngredients) return;
-  $("#counts").text(categories.map((category, i) => category + ": " + counts[i]).join(" Â· "));
-  chart = new Chart(document.querySelector("#chart"), {
-    type: "bar",
-    data: { labels: categories, datasets: [{ label: "Matches", data: counts, backgroundColor: "#28604d" }] },
-    options: { indexAxis: "y", scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
-  });
+  chart = null;
+  $("#plot, #fallback-bars").prop("hidden", true);
+  $("#fallback-bars").empty();
+  if (!hasIngredients) {
+    $("#counts").text("No chart available: this product has no ingredient list.");
+    return;
+  }
+  if (!counts.some(count => count > 0)) {
+    $("#counts").text("0 category matches. None of the listed ingredients matched the current dictionary.");
+    return;
+  }
+  $("#counts").text(categories.map((category, i) => category + ": " + counts[i]).join(" · "));
+  if (typeof Chart === "function") {
+    $("#plot").prop("hidden", false);
+    chart = new Chart(document.querySelector("#chart"), {
+      type: "bar",
+      data: { labels: categories, datasets: [{ label: "Matches", data: counts, backgroundColor: "#28604d" }] },
+      options: { indexAxis: "y", maintainAspectRatio: false, animation: false,
+        scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+  } else {
+    // Browser-native bars keep the counts visible if Chart.js fails to load.
+    $("#fallback-bars").prop("hidden", false);
+    categories.forEach((category, i) => {
+      const row = $("<label>").text(category + " ");
+      $("<meter>").attr({ min: 0, max: Math.max(...counts), value: counts[i] }).appendTo(row);
+      row.append(document.createTextNode(" " + counts[i])).appendTo("#fallback-bars");
+    });
+  }
 }
 
 async function lookup(barcode) {
