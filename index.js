@@ -79,7 +79,7 @@ app.get("/api/search", async (req, res) => {
     action: "process",
     json: "1",
     page_size: "10",
-    fields: "code,product_name,brands",
+    fields: "code,product_name,brands,ingredients_text",
   });
   const rows = demo
     ? fixtures.products.filter((p) =>
@@ -87,6 +87,7 @@ app.get("/api/search", async (req, res) => {
       )
     : (await provider("/cgi/search.pl?" + params)).products;
   if (!Array.isArray(rows)) fail(502, "Catalog returned an unreadable result.");
+  const flags = await store().read("ingredient_flags");
   res.json(
     rows
       .filter((p) => validBarcode(p.code))
@@ -94,6 +95,8 @@ app.get("/api/search", async (req, res) => {
         barcode: p.code,
         name: p.product_name || p.code,
         brand: p.brands || "",
+        hasIngredients: Boolean(p.ingredients_text?.trim()),
+        categories: analyze(p.ingredients_text, flags).map(item => item.category).filter(Boolean),
       })),
   );
 });
