@@ -1,0 +1,19 @@
+{
+  "name": "labellens",
+  "version": "1.0.0",
+  "description": "Campus skincare ingredient checker",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.104.1",
+    "chart.js": "^4.6.3",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "jquery": "^3.8.0"
+  }
+}
