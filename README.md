@@ -18,7 +18,7 @@ For live mode, run [the schema and seed SQL](docs/schema.sql) in your Supabase p
 
 ### Design and ownership
 
-The server adapts the instructor’s [Week 13 sample application](https://github.com/anmoldash98/inst377-week13-sampleapp-fa26). Its root CommonJS Express entry, static public directory, Supabase client and Node Vercel build preserve the course structure. The four HTML pages use ordinary links. In public/checker.js, jQuery updates the ingredient list and routine board, and Chart.js plots category counts. Both libraries are served by Express from installed npm packages. Responsive CSS, text category labels and ordered ingredient lists support in-store use.
+Its root CommonJS Express entry, static public directory, Supabase client and Node Vercel build preserve the course structure. The four HTML pages use ordinary links. In public/checker.js, jQuery updates the ingredient list and routine board, and Chart.js plots category counts. Both libraries are served by Express from installed npm packages. Responsive CSS, text category labels and ordered ingredient lists support in-store use.
 
 All application data flows through Fetch to Express. The server owns provider headers, seven-day barcode caching, validation and dictionary matching. The raw product snapshot remains in Postgres, so dictionary edits take effect when reading a label. Personal rows are scoped by a hash of a random, server-issued HttpOnly cookie. RLS and revoked browser-role grants restrict direct table access. This implements anonymous use through an app cookie in place of the proposal’s Supabase Auth flow. Losing that cookie loses access to the saved routine. The course starter uses JavaScript.
 
