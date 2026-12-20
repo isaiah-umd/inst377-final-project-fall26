@@ -1,4 +1,4 @@
-// Teaching fixtures. These fictional formulas are never returned by the live adapter.
+// Teaching fixtures. These fictional formulas are never returned by the live catalog.
 const products = [
   {
     code: "00000001",
@@ -13,9 +13,12 @@ const products = [
     ingredients_text: "Aqua, Sodium Lauryl Sulfate, Parfum",
   },
 ];
+
+// Stand-in for the ingredient_flags table.
 const flags = [
-  ["Parfum", "Fragrance", "A label name for added scent."],
-  ["Lavender Oil", "Essential oils", "An oil obtained from lavender."],
-  ["Sodium Lauryl Sulfate", "Sulfates", "A cleansing ingredient."],
-].map(([name, category, note]) => ({ name, category, note }));
+  { name: "Parfum", category: "Fragrance", note: "A label name for added scent." },
+  { name: "Lavender Oil", category: "Essential oils", note: "An oil obtained from lavender." },
+  { name: "Sodium Lauryl Sulfate", category: "Sulfates", note: "A cleansing ingredient." },
+];
+
 module.exports = { products, flags };

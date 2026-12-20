@@ -1,58 +1,87 @@
+// The store has three methods: read, put and remove.
+// Live mode uses Supabase. Demo mode keeps everything in memory.
 const { createClient } = require("@supabase/supabase-js");
-function createStore(demo) {
-  if (demo) {
-    const tables = new Map();
-    function table(name) {
-      if (!tables.has(name)) tables.set(name, []);
-      return tables.get(name);
-    }
-    const matches = (row, filter) =>
-      Object.entries(filter).every(([k, v]) => row[k] === v);
-    return {
-      async read(name, filter = {}) {
-        if (name === "ingredient_flags") return require("./demo").flags;
-        return table(name).filter((row) => matches(row, filter));
-      },
-      async put(name, row, keys) {
-        const filter = Object.fromEntries(
-          keys.split(",").map((k) => [k, row[k]]),
-        );
-        const existing = table(name).find((item) => matches(item, filter));
-        if (existing) Object.assign(existing, row);
-        else table(name).push(row);
-      },
-      async remove(name, filter) {
-        tables.set(
-          name,
-          table(name).filter((row) => !matches(row, filter)),
-        );
-      },
-    };
+const demoData = require("./demo");
+
+// True when every key in the filter has the same value in the row.
+function rowMatches(row, filter) {
+  for (const key of Object.keys(filter)) {
+    if (row[key] !== filter[key]) return false;
   }
-  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
+  return true;
+}
+
+function createDemoStore() {
+  const tables = {};
+
+  function getTable(name) {
+    if (!tables[name]) tables[name] = [];
+    return tables[name];
+  }
+
+  return {
+    async read(name, filter = {}) {
+      if (name === "ingredient_flags") return demoData.flags;
+      return getTable(name).filter((row) => rowMatches(row, filter));
+    },
+
+    // keyList is a comma separated list of columns that identify the row, like "owner,slot".
+    // If a row with the same keys exists it is updated, otherwise a new one is added.
+    async put(name, row, keyList) {
+      const filter = {};
+      for (const key of keyList.split(",")) {
+        filter[key] = row[key];
+      }
+      const existing = getTable(name).find((item) => rowMatches(item, filter));
+      if (existing) {
+        Object.assign(existing, row);
+      } else {
+        getTable(name).push(row);
+      }
+    },
+
+    async remove(name, filter) {
+      tables[name] = getTable(name).filter((row) => !rowMatches(row, filter));
+    },
+  };
+}
+
+function createSupabaseStore() {
+  const client = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
     auth: { persistSession: false },
   });
-  async function result(query) {
+
+  // Waits for a query and returns its rows. Details stay out of the browser.
+  async function run(query) {
     const { data, error } = await query;
     if (error) throw new Error("Database request failed");
     return data;
   }
+
+  // Keeps the rows in a steady order.
+  function orderColumn(name, filter) {
+    if (name === "routine_items") return "barcode";
+    const keys = Object.keys(filter);
+    if (keys.length > 0) return keys[0];
+    return "name";
+  }
+
   return {
-    read: (name, filter = {}) =>
-      result(
-        db
-          .from(name)
-          .select("*")
-          .match(filter)
-          .order(
-            name === "routine_items"
-              ? "barcode"
-              : Object.keys(filter)[0] || "name",
-          ),
-      ),
-    put: (name, row, keys) =>
-      result(db.from(name).upsert(row, { onConflict: keys })),
-    remove: (name, filter) => result(db.from(name).delete().match(filter)),
+    read(name, filter = {}) {
+      return run(client.from(name).select("*").match(filter).order(orderColumn(name, filter)));
+    },
+    put(name, row, keyList) {
+      return run(client.from(name).upsert(row, { onConflict: keyList }));
+    },
+    remove(name, filter) {
+      return run(client.from(name).delete().match(filter));
+    },
   };
 }
+
+function createStore(demo) {
+  if (demo) return createDemoStore();
+  return createSupabaseStore();
+}
+
 module.exports = { createStore };
