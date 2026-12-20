@@ -22,6 +22,20 @@ Its root CommonJS Express entry, static public directory, Supabase client and No
 
 All application data flows through Fetch to Express. The server owns provider headers, seven-day barcode caching, validation and dictionary matching. The raw product snapshot remains in Postgres, so dictionary edits take effect when reading a label. Personal rows are scoped by a hash of a random, server-issued HttpOnly cookie. RLS and revoked browser-role grants restrict direct table access. This implements anonymous use through an app cookie in place of the proposal’s Supabase Auth flow. Losing that cookie loses access to the saved routine. The course starter uses JavaScript.
 
+### Project layout
+
+```
+index.js             Express app: /api routes, static files and the two library routes
+server/catalog.js    Calls Open Beauty Facts, or returns the demo products in demo mode
+server/errors.js     fail() and sendError() so every route reports errors the same way
+server/labels.js     Watch list categories and the ingredient matcher
+server/store.js      read, put and remove for Supabase, or for memory in demo mode
+server/demo.js       Fictional teaching products and ingredient flags
+public/              HTML pages, style.css and checker.js
+test/app.test.js     Tests run by npm test
+docs/                Schema SQL, manual and release guide
+```
+
 ### Server API
 
 All paths below are relative to the same origin. Requests with bodies use application/json. Session, lookup and list responses are JSON.
