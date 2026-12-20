@@ -1,24 +1,45 @@
-// All product and routine requests go through the Express server.
-let product;
-let categories = [];
-let watched = [];
-let routine = [];
-let chart;
+// LabelLens checker page.
+// Every product and routine request goes through the Express server under /api.
 
-async function api(path, method = "GET", body) {
-  const response = await fetch("/api/" + path, {
-    method,
+let product = null; // the label that is on the screen right now
+let categories = []; // category names the server supports
+let watched = []; // categories this visitor is watching
+let routine = []; // saved items, each one looks like { slot, product }
+let chart = null; // the Chart.js chart, kept so we can replace it
+
+// Sends a request to the server and returns the JSON answer.
+async function api(path, method, body) {
+  const options = {
+    method: method || "GET",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Request failed.");
+  };
+  if (body) {
+    options.body = JSON.stringify(body);
   }
-  if (response.status !== 204) return response.json();
+
+  const response = await fetch("/api/" + path, options);
+
+  if (!response.ok) {
+    let message = "Request failed.";
+    try {
+      const data = await response.json();
+      message = data.error || message;
+    } catch (error) {
+      // The answer was not JSON, so keep the default message.
+    }
+    throw new Error(message);
+  }
+
+  // A 204 answer has no body.
+  if (response.status === 204) {
+    return null;
+  }
+  return response.json();
 }
 
-async function run(action) {
+// Runs one action while the page is locked.
+// Shows "Loading..." and shows the error message if something fails.
+async function runAction(action) {
   $("#controls").prop("disabled", true);
   $("#status").text("Loading…");
   try {
@@ -26,59 +47,134 @@ async function run(action) {
     $("#status").text("");
   } catch (error) {
     $("#status").text(error.message);
-  } finally {
-    $("#controls").prop("disabled", false);
   }
+  $("#controls").prop("disabled", false);
 }
+
+// ---------- Watch list ----------
 
 function renderWatchList() {
   $("#watch").empty();
   for (const category of categories) {
-    const box = $("<input>", { type: "checkbox", value: category });
+    const label = $("<label>").addClass("chip");
+    const box = $("<input>").attr({ type: "checkbox", value: category });
     box.prop("checked", watched.includes(category));
-    $("<label>").addClass("chip").append(box, document.createTextNode(category)).appendTo("#watch");
+    label.append(box);
+    label.append(document.createTextNode(category));
+    $("#watch").append(label);
   }
 }
 
-$("#watch").on("change", "input", () => run(async () => {
-  const choices = $("#watch input:checked").map(function () { return this.value; }).get();
+async function saveWatchList() {
+  const choices = [];
+  $("#watch input:checked").each(function () {
+    choices.push(this.value);
+  });
+
   try {
     watched = await api("avoid-list", "PUT", { categories: choices });
-  } finally {
+  } catch (error) {
+    // Put the boxes back the way the server has them.
     renderWatchList();
+    throw error;
   }
-  if (product) renderLabel();
-}));
+
+  renderWatchList();
+  if (product) {
+    renderLabel();
+  }
+}
+
+$("#watch").on("change", "input", function () {
+  runAction(saveWatchList);
+});
+
+// ---------- Label ----------
 
 function renderLabel() {
   $("#label").prop("hidden", false);
   $("#name").text(product.name);
-  $("#brand").text([product.brand, product.barcode].filter(Boolean).join(" · "));
+
+  let details = product.barcode;
+  if (product.brand) {
+    details = product.brand + " · " + product.barcode;
+  }
+  $("#brand").text(details);
+
+  // Only show the photo if the catalog has one.
   $("#photo").prop("hidden", !product.image);
-  if (product.image) $("#photo").attr({ src: product.image, alt: product.name });
+  if (product.image) {
+    $("#photo").attr({ src: product.image, alt: product.name });
+  }
+
+  // One counter for each category, in the same order as the categories list.
+  const counts = [];
+  for (let i = 0; i < categories.length; i++) {
+    counts.push(0);
+  }
+
   $("#ingredients").empty();
-  const counts = categories.map(() => 0);
   for (const item of product.ingredients) {
     const row = $("<li>").text(item.name);
+
     if (item.category) {
-      const watching = watched.includes(item.category);
-      const tag = item.category + (watching ? " · Watching" : "") + " — " + item.note;
-      $("<span>").toggleClass("watch", watching).text(tag).appendTo(row.append(" "));
+      const isWatched = watched.includes(item.category);
+      let tag = item.category;
+      if (isWatched) {
+        tag = tag + " · Watching";
+      }
+      if (item.note) {
+        tag = tag + ": " + item.note;
+      }
+
+      const note = $("<span>").text(tag);
+      if (isWatched) {
+        note.addClass("watch");
+      }
+      row.append(" ");
+      row.append(note);
+
       const index = categories.indexOf(item.category);
-      if (index >= 0) counts[index]++;
+      if (index >= 0) {
+        counts[index]++;
+      }
     }
-    row.appendTo("#ingredients");
+
+    $("#ingredients").append(row);
   }
+
   const hasIngredients = product.ingredients.length > 0;
   $("#missing").prop("hidden", hasIngredients);
   $("#summary").prop("hidden", !hasIngredients);
-  if (chart) chart.destroy();
-  if (!hasIngredients) return;
-  $("#counts").text(categories.map((category, i) => category + ": " + counts[i]).join(" · "));
-  chart = new Chart(document.querySelector("#chart"), {
+
+  // Remove the old chart before drawing a new one.
+  if (chart) {
+    chart.destroy();
+    chart = null;
+  }
+  if (hasIngredients) {
+    showCounts(counts);
+  }
+}
+
+// Writes the counts under the chart and draws the chart.
+function showCounts(counts) {
+  const parts = [];
+  for (let i = 0; i < categories.length; i++) {
+    parts.push(categories[i] + ": " + counts[i]);
+  }
+  $("#counts").text(parts.join(" · "));
+
+  chart = new Chart(document.getElementById("chart"), {
     type: "bar",
-    data: { labels: categories, datasets: [{ label: "Matches", data: counts, backgroundColor: "#28604d" }] },
-    options: { indexAxis: "y", scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+    data: {
+      labels: categories,
+      datasets: [{ label: "Matches", data: counts, backgroundColor: "#28604d" }],
+    },
+    options: {
+      indexAxis: "y",
+      scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+    },
   });
 }
 
@@ -88,89 +184,228 @@ async function lookup(barcode) {
   renderLabel();
 }
 
-$("#search").on("submit", function (event) {
-  event.preventDefault();
-  run(async () => {
-    const query = $("#query").val().trim();
-    product = null;
-    $("#label, #results").prop("hidden", true);
-    if (/^\d+$/.test(query)) return lookup(query);
-    const matches = await api("search?q=" + encodeURIComponent(query));
-    $("#choices").empty();
-    for (const match of matches) {
-      $("<button>").addClass("result").text([match.name, match.brand, match.barcode].filter(Boolean).join(" · "))
-        .on("click", () => run(() => lookup(match.barcode))).appendTo("#choices");
-    }
-    if (!matches.length) $("#choices").text("No products found. Try another name or check the packaging.");
-    $("#results").prop("hidden", false);
-  });
-});
+// ---------- Search ----------
 
-function sharedIngredients(first, second) {
-  function names(label) {
-    return label.ingredients.filter(item => item.category).map(item => item.name.toLowerCase().replace(/\./g, "").trim());
-  }
-  const other = names(second);
-  return [...new Set(names(first).filter(name => other.includes(name)))];
+// Makes one button for a search result.
+function addResultButton(match) {
+  const parts = [match.name];
+  if (match.brand) parts.push(match.brand);
+  parts.push(match.barcode);
+
+  const button = $("<button>").addClass("result").text(parts.join(" · "));
+  button.on("click", function () {
+    runAction(function () {
+      return lookup(match.barcode);
+    });
+  });
+  $("#choices").append(button);
 }
 
+async function search() {
+  const query = $("#query").val().trim();
+
+  // Clear the screen first.
+  product = null;
+  $("#label").prop("hidden", true);
+  $("#results").prop("hidden", true);
+
+  // If the visitor typed only digits, treat it as a barcode.
+  if (/^\d+$/.test(query)) {
+    await lookup(query);
+    return;
+  }
+
+  const matches = await api("search?q=" + encodeURIComponent(query));
+  $("#choices").empty();
+  if (matches.length === 0) {
+    $("#choices").text("No products found. Try another name or check the packaging.");
+  }
+  for (const match of matches) {
+    addResultButton(match);
+  }
+  $("#results").prop("hidden", false);
+}
+
+$("#search").on("submit", function (event) {
+  event.preventDefault();
+  runAction(search);
+});
+
+// ---------- Routine ----------
+
+// Lowercase names of the flagged ingredients in a label.
+function flaggedNames(label) {
+  const names = [];
+  for (const item of label.ingredients) {
+    if (item.category) {
+      names.push(item.name.toLowerCase().replace(/\./g, "").trim());
+    }
+  }
+  return names;
+}
+
+// Flagged ingredients that two labels have in common.
+function sharedIngredients(first, second) {
+  const secondNames = flaggedNames(second);
+  const shared = [];
+  for (const name of flaggedNames(first)) {
+    if (secondNames.includes(name) && !shared.includes(name)) {
+      shared.push(name);
+    }
+  }
+  return shared;
+}
+
+// Adds or removes a routine item, then loads the routine again.
 async function changeRoutine(method, slot, barcode) {
-  await api("routine", method, { slot, barcode });
+  await api("routine", method, { slot: slot, barcode: barcode });
   routine = await api("routine");
   renderRoutine();
 }
 
 $("[data-slot]").on("click", function () {
-  run(() => changeRoutine("POST", this.dataset.slot, product.barcode));
+  const slot = this.dataset.slot;
+  runAction(function () {
+    return changeRoutine("POST", slot, product.barcode);
+  });
 });
 
-function renderRoutine() {
-  for (const slot of ["Morning", "Evening"]) {
-    const board = $("#" + slot).empty();
-    const products = routine.filter(item => item.slot === slot).map(item => item.product);
-    if (!products.length) board.text("No products saved.");
-    for (const [index, label] of products.entries()) {
-      const row = $("<p>").text(label.name + " ").appendTo(board);
-      $("<button>").addClass("quiet").text("Remove")
-        .on("click", () => run(() => changeRoutine("DELETE", slot, label.barcode))).appendTo(row);
-      for (const previous of products.slice(0, index)) {
-        const shared = sharedIngredients(label, previous);
-        if (shared.length) $("<p>").addClass("notice").text(label.name + " shares " + shared.join(", ") + " with " + previous.name + ".").appendTo(board);
+function makeRemoveButton(slot, barcode) {
+  const button = $("<button>").addClass("quiet").text("Remove");
+  button.on("click", function () {
+    runAction(function () {
+      return changeRoutine("DELETE", slot, barcode);
+    });
+  });
+  return button;
+}
+
+// Draws the Morning or Evening list.
+function renderSlot(slot) {
+  const board = $("#" + slot);
+  board.empty();
+
+  const products = [];
+  for (const item of routine) {
+    if (item.slot === slot) {
+      products.push(item.product);
+    }
+  }
+
+  if (products.length === 0) {
+    board.text("No products saved.");
+  }
+
+  for (let i = 0; i < products.length; i++) {
+    const label = products[i];
+
+    const row = $("<p>").text(label.name + " ");
+    row.append(makeRemoveButton(slot, label.barcode));
+    board.append(row);
+
+    // Compare with the products above it in the same slot.
+    for (let j = 0; j < i; j++) {
+      const earlier = products[j];
+      const shared = sharedIngredients(label, earlier);
+      if (shared.length > 0) {
+        const message = label.name + " shares " + shared.join(", ") + " with " + earlier.name + ".";
+        board.append($("<p>").addClass("notice").text(message));
       }
     }
   }
-  const saved = new Map(routine.map(item => [item.product.barcode, item.product]));
-  $("#hint").prop("hidden", saved.size >= 2);
-  $("#comparison").prop("hidden", saved.size < 2);
-  for (const id of ["first", "second"]) {
-    const select = $("#" + id);
-    const previous = select.val();
-    select.empty().append(new Option("Choose a label", ""));
-    for (const label of saved.values()) select.append(new Option(label.name, label.barcode));
-    select.val(saved.has(previous) ? previous : "");
+}
+
+// Finds a saved product by barcode.
+function findSaved(barcode) {
+  for (const item of routine) {
+    if (item.product.barcode === barcode) {
+      return item.product;
+    }
   }
+  return null;
+}
+
+// Fills one of the two compare dropdowns and keeps the visitor's choice if it still exists.
+function fillDropdown(id, saved) {
+  const dropdown = $("#" + id);
+  const previous = dropdown.val();
+
+  dropdown.empty();
+  dropdown.append(new Option("Choose a label", ""));
+  for (const label of saved) {
+    dropdown.append(new Option(label.name, label.barcode));
+  }
+
+  if (findSaved(previous)) {
+    dropdown.val(previous);
+  } else {
+    dropdown.val("");
+  }
+}
+
+function renderRoutine() {
+  renderSlot("Morning");
+  renderSlot("Evening");
+
+  // A product saved in both slots should only be listed once in the dropdowns.
+  const saved = [];
+  for (const item of routine) {
+    let alreadyListed = false;
+    for (const label of saved) {
+      if (label.barcode === item.product.barcode) alreadyListed = true;
+    }
+    if (!alreadyListed) saved.push(item.product);
+  }
+
+  $("#hint").prop("hidden", saved.length >= 2);
+  $("#comparison").prop("hidden", saved.length < 2);
+  fillDropdown("first", saved);
+  fillDropdown("second", saved);
   compare();
 }
 
+// ---------- Compare two labels ----------
+
 function compare() {
-  const first = routine.find(item => item.product.barcode === $("#first").val())?.product;
-  const second = routine.find(item => item.product.barcode === $("#second").val())?.product;
+  const first = findSaved($("#first").val());
+  const second = findSaved($("#second").val());
+
   $("#first-label").text(first ? first.raw || "Ingredient text unavailable." : "");
   $("#second-label").text(second ? second.raw || "Ingredient text unavailable." : "");
   $("#overlap").empty();
-  if (!first || !second) return;
-  if (first.barcode === second.barcode) return $("#overlap").text("Choose two different labels.");
-  if (!first.raw || !second.raw) return $("#overlap").text("An ingredient list is missing.");
-  $("#overlap").text("Shared dictionary matches: " + (sharedIngredients(first, second).join(", ") || "None found."));
+
+  if (!first || !second) {
+    return;
+  }
+  if (first.barcode === second.barcode) {
+    $("#overlap").text("Choose two different labels.");
+    return;
+  }
+  if (!first.raw || !second.raw) {
+    $("#overlap").text("An ingredient list is missing.");
+    return;
+  }
+
+  const shared = sharedIngredients(first, second);
+  const text = shared.length > 0 ? shared.join(", ") : "None found.";
+  $("#overlap").text("Shared dictionary matches: " + text);
 }
+
 $("#first, #second").on("change", compare);
 
-run(async () => {
+// ---------- Start ----------
+
+// Gets the cookie, then loads the watch list and the routine.
+async function startPage() {
   const session = await api("session");
   categories = session.categories;
   $("#demo").prop("hidden", !session.demo);
+
   watched = await api("avoid-list");
   renderWatchList();
+
   routine = await api("routine");
   renderRoutine();
-});
+}
+
+runAction(startPage);
