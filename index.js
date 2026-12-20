@@ -1,202 +1,269 @@
+// LabelLens server. Express serves the pages in public and the JSON API under /api.
 require("dotenv").config({ quiet: true });
 const express = require("express");
 const path = require("node:path");
-const { randomBytes, createHash } = require("node:crypto");
+const crypto = require("node:crypto");
 const { createStore } = require("./server/store");
 const { categories, analyze } = require("./server/labels");
-const fixtures = require("./server/demo");
+const { searchCatalog, findProduct } = require("./server/catalog");
+const { fail, sendError } = require("./server/errors");
+
 const app = express();
+
+// Demo mode uses fake products and memory storage. It is never allowed on Vercel.
 const demo = process.env.DEMO_MODE === "true" && !process.env.VERCEL;
-let db;
-function store() {
-  if (!db) db = createStore(demo);
+const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
+const ONE_YEAR = 365 * 24 * 60 * 60 * 1000;
+
+// The store is made the first time a route needs it.
+let db = null;
+function getStore() {
+  if (db === null) db = createStore(demo);
   return db;
 }
 
-function validBarcode(value) {
+function isValidBarcode(value) {
   return typeof value === "string" && /^\d{4,14}$/.test(value);
 }
 
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status });
+// Reads the session cookie and returns a hash of it, or null if there is no cookie.
+// The hash is the visitor id stored in the database, so the raw cookie never is.
+function readOwner(req) {
+  const cookies = req.headers.cookie || "";
+  const match = cookies.match(/(?:^|;\s*)ll_session=([a-f0-9]{64})(?:;|$)/);
+  if (!match) return null;
+  return crypto.createHash("sha256").update(match[1]).digest("hex");
 }
-async function provider(route) {
-  let response;
-  try {
-    response = await fetch("https://world.openbeautyfacts.org" + route, {
-      headers: {
-        "User-Agent":
-          "LabelLens/1.0 (INST377; github.com/isaiah-umd/inst377-final-project-fall26)",
-        Accept: "application/json",
-      },
-      signal: AbortSignal.timeout(12000),
-    });
-    if (response.ok) return await response.json();
-  } catch {
-    fail(502, "The label catalog is unavailable. Try again later.");
+
+// Same as readOwner, but stops the request if the visitor has no cookie.
+function requireOwner(req) {
+  const owner = readOwner(req);
+  if (owner === null) {
+    fail(401, "Enable cookies and reload to use your routine.");
   }
-  if (response.status === 404)
-    fail(404, "Product unavailable. Check the package label.");
-  fail(502, "The label catalog is busy. Try again later.");
+  return owner;
 }
+
+// Adds the dictionary matches to a saved product.
+async function addIngredients(product) {
+  const flags = await getStore().read("ingredient_flags");
+  return { ...product, ingredients: analyze(product.raw, flags) };
+}
+
+// Checks the body of a routine request and returns the row to save or delete.
+function readRoutineItem(req) {
+  const body = req.body || {};
+  const owner = requireOwner(req);
+  if (!isValidBarcode(body.barcode) || !["Morning", "Evening"].includes(body.slot)) {
+    fail(400, "Choose a product and a morning or evening slot.");
+  }
+  return { owner: owner, barcode: body.barcode, slot: body.slot };
+}
+
 app.use(express.json({ limit: "8kb" }));
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
-app.use("/api", (req, res, next) => {
+
+// Rules for every API route.
+app.use("/api", function (req, res, next) {
   res.set("Cache-Control", "no-store");
-  if (
-    !["GET", "HEAD"].includes(req.method) &&
-    req.get("sec-fetch-site") === "cross-site"
-  )
+
+  // Block writes that come from other websites.
+  const isWrite = req.method !== "GET" && req.method !== "HEAD";
+  if (isWrite && req.get("sec-fetch-site") === "cross-site") {
     return res.sendStatus(403);
+  }
   next();
 });
-function owner(req) {
-  const token = /(?:^|;\s*)ll_session=([a-f0-9]{64})(?:;|$)/.exec(
-    req.headers.cookie || "",
-  )?.[1];
-  if (!token) fail(401, "Enable cookies and reload to use your routine.");
-  return createHash("sha256").update(token).digest("hex");
-}
-app.get("/api/session", (req, res) => {
-  try {
-    owner(req);
-  } catch {
-    res.cookie("ll_session", randomBytes(32).toString("hex"), {
+
+// Gives the browser a session cookie if it does not have one yet.
+app.get("/api/session", function (req, res) {
+  if (readOwner(req) === null) {
+    res.cookie("ll_session", crypto.randomBytes(32).toString("hex"), {
       httpOnly: true,
       sameSite: "strict",
       secure: Boolean(process.env.VERCEL),
-      maxAge: 31536000000,
+      maxAge: ONE_YEAR,
     });
   }
-  res.json({ demo, categories });
+  res.json({ demo: demo, categories: categories });
 });
-app.get("/api/search", async (req, res) => {
-  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-  if (q.length < 2 || q.length > 80) fail(400, "Enter a product name between 2 and 80 characters.");
-  const params = new URLSearchParams({
-    search_terms: q,
-    search_simple: "1",
-    action: "process",
-    json: "1",
-    page_size: "10",
-    fields: "code,product_name,brands,ingredients_text",
+
+// Search by product name.
+app.get("/api/search", async function (req, res) {
+  try {
+    const text = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (text.length < 2 || text.length > 80) {
+      fail(400, "Enter a product name between 2 and 80 characters.");
+    }
+
+    const products = await searchCatalog(text, demo);
+    const flags = await getStore().read("ingredient_flags");
+
+    const results = [];
+    for (const product of products) {
+      if (!isValidBarcode(product.code)) continue;
+
+      const found = [];
+      for (const item of analyze(product.ingredients_text, flags)) {
+        if (item.category) found.push(item.category);
+      }
+
+      results.push({
+        barcode: product.code,
+        name: product.product_name || product.code,
+        brand: product.brands || "",
+        hasIngredients: Boolean(product.ingredients_text && product.ingredients_text.trim()),
+        categories: found,
+      });
+    }
+    res.json(results);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Look up one product by barcode. Saved copies are reused for seven days.
+app.get("/api/product", async function (req, res) {
+  try {
+    const code = req.query.barcode;
+    if (!isValidBarcode(code)) {
+      fail(400, "Enter a barcode with 4 to 14 digits.");
+    }
+
+    const saved = await getStore().read("products_cache", { barcode: code });
+    if (saved.length > 0) {
+      const age = Date.now() - Date.parse(saved[0].fetched_at);
+      if (age < SEVEN_DAYS) {
+        return res.json(await addIngredients(saved[0].product));
+      }
+    }
+
+    const found = await findProduct(code, demo);
+    if (!found) {
+      fail(404, "Product unavailable. Check the package label.");
+    }
+
+    const product = {
+      barcode: code,
+      name: found.product_name || code,
+      brand: found.brands || "",
+      raw: found.ingredients_text || "",
+      image: found.image_front_url || "",
+    };
+    await getStore().put(
+      "products_cache",
+      { barcode: code, product: product, fetched_at: new Date().toISOString() },
+      "barcode"
+    );
+    res.json(await addIngredients(product));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// The categories this visitor is watching.
+app.get("/api/avoid-list", async function (req, res) {
+  try {
+    const rows = await getStore().read("avoid_lists", { owner: requireOwner(req) });
+    res.json(rows.length > 0 ? rows[0].categories : []);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Replaces the watched categories.
+app.put("/api/avoid-list", async function (req, res) {
+  try {
+    const owner = requireOwner(req);
+    const chosen = req.body ? req.body.categories : null;
+
+    let valid = Array.isArray(chosen) && chosen.length <= categories.length;
+    if (valid) {
+      for (const category of chosen) {
+        if (!categories.includes(category)) valid = false;
+      }
+    }
+    if (!valid) {
+      fail(400, "Choose categories from the watch list.");
+    }
+
+    const unique = [...new Set(chosen)];
+    await getStore().put("avoid_lists", { owner: owner, categories: unique }, "owner");
+    res.json(unique);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// The products this visitor saved to their morning and evening routine.
+app.get("/api/routine", async function (req, res) {
+  try {
+    const rows = await getStore().read("routine_items", { owner: requireOwner(req) });
+    const flags = await getStore().read("ingredient_flags");
+
+    const routine = [];
+    for (const row of rows) {
+      const saved = await getStore().read("products_cache", { barcode: row.barcode });
+      // Skip the item if its product copy is gone.
+      if (saved.length === 0) continue;
+
+      const product = saved[0].product;
+      routine.push({
+        slot: row.slot,
+        product: { ...product, ingredients: analyze(product.raw, flags) },
+      });
+    }
+    res.json(routine);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Saves a product to the routine. Saving the same one twice is fine.
+app.post("/api/routine", async function (req, res) {
+  try {
+    const item = readRoutineItem(req);
+    const saved = await getStore().read("products_cache", { barcode: item.barcode });
+    if (saved.length === 0) {
+      return res.status(404).json({ error: "Look up this product first." });
+    }
+    await getStore().put("routine_items", item, "owner,slot,barcode");
+    res.sendStatus(204);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.delete("/api/routine", async function (req, res) {
+  try {
+    const item = readRoutineItem(req);
+    await getStore().remove("routine_items", item);
+    res.sendStatus(204);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Send only the two browser libraries that npm installed.
+app.get("/libraries/jquery.js", function (req, res) {
+  res.sendFile(require.resolve("jquery"));
+});
+
+app.get("/libraries/chart.js", function (req, res) {
+  const folder = path.dirname(require.resolve("chart.js"));
+  res.sendFile(path.join(folder, "chart.umd.min.js"));
+});
+
+// Catches errors that Express finds itself, like a body that is not valid JSON.
+app.use(function (err, req, res, next) {
+  sendError(res, err);
+});
+
+const port = process.env.PORT || 3000;
+if (require.main === module) {
+  app.listen(port, function () {
+    console.log("LabelLens listening on port " + port);
   });
-  const rows = demo
-    ? fixtures.products.filter((p) =>
-        p.product_name.toLowerCase().includes(q.toLowerCase()),
-      )
-    : (await provider("/cgi/search.pl?" + params)).products;
-  if (!Array.isArray(rows)) fail(502, "Catalog returned an unreadable result.");
-  const flags = await store().read("ingredient_flags");
-  res.json(
-    rows
-      .filter((p) => validBarcode(p.code))
-      .map((p) => ({
-        barcode: p.code,
-        name: p.product_name || p.code,
-        brand: p.brands || "",
-        hasIngredients: Boolean(p.ingredients_text?.trim()),
-        categories: analyze(p.ingredients_text, flags).map(item => item.category).filter(Boolean),
-      })),
-  );
-});
-async function decorate(raw) {
-  return {
-    ...raw,
-    ingredients: analyze(raw.raw, await store().read("ingredient_flags")),
-  };
-}
-app.get("/api/product", async (req, res) => {
-  const code = req.query.barcode;
-  if (!validBarcode(code)) fail(400, "Enter a barcode with 4 to 14 digits.");
-  const [hit] = await store().read("products_cache", { barcode: code });
-  if (hit && Date.now() - Date.parse(hit.fetched_at) < 7 * 86400000)
-    return res.json(await decorate(hit.product));
-  const p = demo
-    ? fixtures.products.find((p) => p.code === code)
-    : (
-        await provider(
-          "/api/v2/product/" +
-            code +
-            ".json?fields=code,product_name,brands,ingredients_text,image_front_url",
-        )
-      ).product;
-  if (!p) fail(404, "Product unavailable. Check the package label.");
-  const product = {
-    barcode: code,
-    name: p.product_name || code,
-    brand: p.brands || "",
-    raw: p.ingredients_text || "",
-    image: p.image_front_url || "",
-  };
-  await store().put(
-    "products_cache",
-    { barcode: code, product, fetched_at: new Date().toISOString() },
-    "barcode",
-  );
-  res.json(await decorate(product));
-});
-app.get("/api/avoid-list", async (req, res) => {
-  const rows = await store().read("avoid_lists", { owner: owner(req) });
-  res.json(rows.length ? rows[0].categories : []);
-});
-
-app.put("/api/avoid-list", async (req, res) => {
-  const selected = req.body?.categories;
-  if (!Array.isArray(selected) || selected.length > categories.length ||
-      !selected.every(category => categories.includes(category))) {
-    return res.status(400).json({ error: "Choose categories from the watch list." });
-  }
-  const unique = [...new Set(selected)];
-  await store().put("avoid_lists", { owner: owner(req), categories: unique }, "owner");
-  res.json(unique);
-});
-
-app.get("/api/routine", async (req, res) => {
-  const rows = await store().read("routine_items", { owner: owner(req) });
-  const flags = await store().read("ingredient_flags");
-  const routine = [];
-  for (const row of rows) {
-    const [cached] = await store().read("products_cache", { barcode: row.barcode });
-    const product = cached.product;
-    routine.push({ slot: row.slot, product: { ...product, ingredients: analyze(product.raw, flags) } });
-  }
-  res.json(routine);
-});
-
-function routineItem(req) {
-  const { barcode, slot } = req.body || {};
-  if (!validBarcode(barcode) || !["Morning", "Evening"].includes(slot)) {
-    fail(400, "Choose a product and a morning or evening slot.");
-  }
-  return { owner: owner(req), barcode, slot };
 }
 
-app.post("/api/routine", async (req, res) => {
-  const item = routineItem(req);
-  const products = await store().read("products_cache", { barcode: item.barcode });
-  if (!products.length) return res.status(404).json({ error: "Look up this product first." });
-  await store().put("routine_items", item, "owner,slot,barcode");
-  res.sendStatus(204);
-});
-
-app.delete("/api/routine", async (req, res) => {
-  await store().remove("routine_items", routineItem(req));
-  res.sendStatus(204);
-});
-// Serve only the two browser library files installed by npm.
-app.get("/libraries/jquery.js", (req, res) => res.sendFile(require.resolve("jquery")));
-app.get("/libraries/chart.js", (req, res) => {
-  const chartFolder = path.dirname(require.resolve("chart.js"));
-  res.sendFile(path.join(chartFolder, "chart.umd.min.js"));
-});
-app.use((err, req, res, next) => {
-  const status = err.status || 503;
-  const message = status === 503 ? "Storage is unavailable. Check the server configuration." : err.message;
-  res.status(status).json({ error: message });
-});
-if (require.main === module)
-  app.listen(process.env.PORT || 3000, () =>
-    console.log("LabelLens listening on port " + (process.env.PORT || 3000)),
-  );
 module.exports = app;
