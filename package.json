@@ -2,7 +2,7 @@
   "name": "labellens",
   "version": "1.0.0",
   "description": "Campus skincare ingredient checker",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "commonjs",
   "main": "index.js",
   "scripts": {
