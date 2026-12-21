@@ -17,7 +17,7 @@ a {
   color: #204f40;
 }
 
-/* ---------- Header, main and footer ---------- */
+/* Header, main and footer */
 
 header,
 main,
@@ -57,7 +57,7 @@ nav a:hover {
   background-color: #deead8;
 }
 
-/* The link for the page you are on. */
+/* The link for the page you are on */
 .active {
   border-bottom: 2px solid #193b32;
 }
@@ -71,7 +71,7 @@ footer a {
   display: block;
 }
 
-/* ---------- Headings ---------- */
+/* Headings */
 
 h1,
 h2,
@@ -103,7 +103,7 @@ h3 {
   text-transform: uppercase;
 }
 
-/* ---------- Home page ---------- */
+/* Home page */
 
 .hero {
   display: grid;
@@ -131,7 +131,7 @@ h3 {
   border-top: 2px solid #193b32;
 }
 
-/* ---------- Boxes ---------- */
+/* Boxes */
 
 section,
 article {
@@ -148,12 +148,12 @@ article {
   gap: 20px;
 }
 
-/* Boxes inside a grid already have the grid gap around them. */
+/* Boxes inside a grid already have the grid gap around them */
 .grid section {
   margin: 0;
 }
 
-/* ---------- Buttons and form fields ---------- */
+/* Buttons and form fields */
 
 button,
 .button {
@@ -183,7 +183,7 @@ button:disabled {
   margin-top: 12px;
 }
 
-/* A button that looks like a link. */
+/* A button that looks like a link */
 .quiet {
   background-color: transparent;
   color: #29533c;
@@ -195,7 +195,7 @@ button:disabled {
   color: #a14716;
 }
 
-/* Search result buttons fill the row. */
+/* Search result buttons fill the row */
 .result {
   display: block;
   width: 100%;
@@ -235,7 +235,7 @@ select {
   outline-offset: 3px;
 }
 
-/* ---------- Checker page ---------- */
+/* Checker page */
 
 .row,
 .chips {
@@ -250,7 +250,7 @@ select {
   min-width: 150px;
 }
 
-/* One checkbox in the watch list. */
+/* One checkbox in the watch list */
 .chip,
 .watch,
 mark,
@@ -286,19 +286,19 @@ canvas {
   max-width: 100%;
 }
 
-/* Shows up when something goes wrong or the page is loading. */
+/* Shows up when something goes wrong or the page is loading */
 #status:not(:empty) {
   background-color: #ffe8d3;
   border-radius: 4px;
   padding: 10px 14px;
 }
 
-/* The hidden attribute has to beat the display rules above, like .grid. */
+/* The hidden attribute has to beat the display rules above, like .grid */
 [hidden] {
   display: none !important;
 }
 
-/* ---------- Phones ---------- */
+/* Phones */
 
 @media (max-width: 680px) {
   h1 {
