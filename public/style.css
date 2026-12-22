@@ -1,4 +1,3 @@
-```css
 /* General Page Styling */
 * {
     box-sizing: border-box;
@@ -183,4 +182,89 @@ button:hover,
 
 /* Search Results */
 .result {
-    display:
+    display: block;
+    text-align: left;
+    margin: 8px 0;
+}
+
+.result small {
+    display: block;
+}
+
+/* Forms */
+fieldset {
+    border: none;
+    padding: 0;
+}
+
+label {
+    display: block;
+}
+
+input,
+select {
+    background-color: white;
+    border: 1px solid #718677;
+    border-radius: 5px;
+    padding: 12px;
+    font-family: inherit;
+    font-size: 16px;
+    max-width: 100%;
+}
+
+select {
+    display: block;
+    width: 100%;
+}
+
+/* Checker Page */
+.row,
+.chips {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.row input {
+    flex: 1;
+    min-width: 150px;
+}
+
+/* Checkboxes and Labels */
+.chip,
+.watch,
+mark,
+.notice {
+    background-color: #e2ebd5;
+    padding: 4px 9px;
+    border-radius: 4px;
+}
+
+.chip {
+    cursor: pointer;
+}
+
+.chip input {
+    margin-right: 8px;
+}
+
+/* Photos and Ingredients */
+.photo {
+    max-width: 100px;
+    max-height: 140px;
+    float: right;
+}
+
+li {
+    padding: 5px;
+}
+
+li span {
+    font-size: 14px;
+}
+
+/* Status Messages */
+#status {
+    background-color: #ffe8d3;
+    padding: 10px 14px;
+}
