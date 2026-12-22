@@ -5,15 +5,15 @@
 
 body {
     font-family: Arial, sans-serif;
-    background-color: #f5f4ec;
-    color: #193b32;
+    background-color: #f0f6fc;
+    color: #243b53;
     font-size: 16px;
     line-height: 1.6;
     margin: 0;
 }
 
 a {
-    color: #204f40;
+    color: #315b85;
     
 }
 
@@ -31,7 +31,7 @@ header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 1px solid #bdc7b8;
+    border-bottom: 1px solid #c4d5e5;
 }
 
 .brand {
@@ -52,16 +52,16 @@ nav a {
 }
 
 nav a:hover {
-    background-color: #deead8;
+    background-color: #dceafa;
 }
 
 .active {
-    border-bottom: 2px solid #193b32;
+    border-bottom: 2px solid #243b53;
 }
 
 /* Footer */
 footer {
-    border-top: 1px solid #bdc7b8;
+    border-top: 1px solid #c4d5e5;
     font-size: 14px;
     text-align: center;
 }
@@ -127,8 +127,8 @@ h3 {
 
 /* Sample Box */
 .sample {
-    background-color: #deead8;
-    border: 1px solid #bbc8bb;
+    background-color: #dceafa;
+    border: 1px solid #c0d3e8;
     padding: 28px;
     border-radius: 8px;
 }
@@ -141,14 +141,14 @@ h3 {
 
 .sample hr {
     border: 0;
-    border-top: 2px solid #193b32;
+    border-top: 2px solid #243b53;
 }
 
 /* Content Boxes */
 section,
 article {
-    background-color: #fffef8;
-    border: 1px solid #bbc8bb;
+    background-color: #ffffff;
+    border: 1px solid #c0d3e8;
     padding: 24px;
     border-radius: 12px;
     margin: 16px 0;
@@ -168,7 +168,7 @@ article {
 /* Buttons */
 button,
 .button {
-    background-color: #204e3d;
+    background-color: #315b85;
     color: white;
     border: none;
     border-radius: 5px;
@@ -183,7 +183,7 @@ button,
 
 button:hover,
 .button:hover {
-    background-color: #2f6e57;
+    background-color: #24496e;
 }
 
 .button {
@@ -193,7 +193,7 @@ button:hover,
 /* Quiet Button */
 .quiet {
     background-color: transparent;
-    color: #29533c;
+    color: #315b85;
     text-decoration: underline;
 }
 
@@ -221,7 +221,7 @@ label {
 input,
 select {
     background-color: white;
-    border: 1px solid #718677;
+    border: 1px solid #91abc5;
     border-radius: 5px;
     padding: 12px;
     font-family: inherit;
@@ -252,7 +252,7 @@ select {
 .watch,
 mark,
 .notice {
-    background-color: #e2ebd5;
+    background-color: #e1effb;
     padding: 4px 9px;
     border-radius: 4px;
 }
@@ -282,6 +282,6 @@ li span {
 
 /* Status Messages */
 #status {
-    background-color: #ffe8d3;
+    background-color: #e5efff;
     padding: 10px 14px;
 }
