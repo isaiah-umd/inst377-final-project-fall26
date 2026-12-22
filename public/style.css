@@ -14,7 +14,7 @@ body {
 
 a {
     color: #204f40;
-    justify-items: center;
+    
 }
 
 /* Header and Navigation */
@@ -48,7 +48,7 @@ nav {
 nav a {
     text-decoration: none;
     padding: 5px;
-    justify-items: center;
+    
 }
 
 nav a:hover {
@@ -115,6 +115,11 @@ h3 {
 .hero p {
     max-width: 42ch;
     text-align: center;
+}
+
+.hero .button {
+    display: table;
+    margin: 12px auto 0;
 }
 
 /* Sample Box */
