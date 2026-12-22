@@ -109,6 +109,7 @@ h3 {
 
 .hero p {
     max-width: 42ch;
+    text-align: center;
 }
 
 /* Sample Box */
