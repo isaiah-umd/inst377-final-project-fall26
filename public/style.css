@@ -100,11 +100,10 @@ h3 {
     letter-spacing: 1px;
     text-transform: uppercase;
     text-align: center;
+    margin-left: auto;
+    margin-right: auto;
 }
 
-.kicker p {
-    text-align: center;
-}
 
 /* Home Page */
 .hero {
