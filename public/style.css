@@ -47,6 +47,7 @@ nav {
 nav a {
     text-decoration: none;
     padding: 5px;
+    justify-items: center;
 }
 
 nav a:hover {
@@ -78,6 +79,7 @@ h3 {
 h1 {
     font-size: 48px;
     margin: 20px 0;
+    text-align: center;
 }
 
 h2 {
