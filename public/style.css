@@ -102,6 +102,10 @@ h3 {
     text-align: center;
 }
 
+.kicker p {
+    text-align: center;
+}
+
 /* Home Page */
 .hero {
     display: grid;
