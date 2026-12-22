@@ -63,7 +63,7 @@ nav a:hover {
 footer {
     border-top: 1px solid #bdc7b8;
     font-size: 14px;
-    
+    text-align: center;
 }
 
 footer a {
@@ -170,7 +170,7 @@ button,
     cursor: pointer;
     text-decoration: none;
     display: inline-block;
-    justify-items:center;
+    justify-content: center;
 }
 
 button:hover,
