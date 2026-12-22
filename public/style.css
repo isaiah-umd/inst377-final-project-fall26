@@ -14,6 +14,7 @@ body {
 
 a {
     color: #204f40;
+    justify-items: center;
 }
 
 /* Header and Navigation */
@@ -62,6 +63,7 @@ nav a:hover {
 footer {
     border-top: 1px solid #bdc7b8;
     font-size: 14px;
+    text-align: center;
 }
 
 footer a {
@@ -97,6 +99,7 @@ h3 {
     font-weight: bold;
     letter-spacing: 1px;
     text-transform: uppercase;
+    text-align: center;
 }
 
 /* Home Page */
